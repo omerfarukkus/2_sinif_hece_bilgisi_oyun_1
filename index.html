@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hece Bilgisi Macera Oyunu</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
+    <style>
+        body {
+            font-family: 'Quicksand', sans-serif;
+            touch-action: manipulation;
+            background-color: #588157; /* Arka planı tahta temasına uygun hale getirdim */
+        }
+        .chalkboard {
+            background-color: #344e41; /* Koyu Yeşil Tebeşir Tahtası Rengi */
+            color: #f2e8cf; /* Tebeşir Yazı Rengi */
+            border: 10px solid #a37b46; /* Ahşap Çerçeve */
+            border-radius: 1rem;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.4), inset 0 0 15px rgba(0,0,0,0.5);
+            text-shadow: 1px 1px 1px rgba(0,0,0,0.6);
+            padding: 1.5rem;
+        }
+        .correct-answer {
+            animation: correct-pulse 0.8s;
+        }
+        .incorrect-answer {
+            animation: incorrect-shake 0.8s;
+        }
+        @keyframes correct-pulse {
+            0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7); }
+            70% { transform: scale(1.05); box-shadow: 0 0 0 20px rgba(34, 197, 94, 0); }
+            100% { transform: scale(1); }
+        }
+        @keyframes incorrect-shake {
+            0%, 100% { transform: translateX(0); }
+            10%, 30%, 50%, 70%, 90% { transform: translateX(-10px); }
+            20%, 40%, 60%, 80% { transform: translateX(10px); }
+        }
+        .heart-beat {
+            animation: heart-beat-animation 1.5s infinite;
+        }
+        @keyframes heart-beat-animation {
+            0% { transform: scale(1); }
+            5% { transform: scale(1.2); }
+            10% { transform: scale(1.1); }
+            15% { transform: scale(1.3); }
+            50% { transform: scale(1); }
+            100% { transform: scale(1); }
+        }
+        .progress-bar-fill {
+            transition: width 0.5s ease-in-out;
+        }
+        #confetti-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 9999;
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-green-700 to-green-900 min-h-screen flex items-center justify-center p-4">
+    <canvas id="confetti-canvas"></canvas>
+    <div id="game-container" class="w-full max-w-lg mx-auto text-center">
+
+        <!-- Başlangıç Ekranı -->
+        <div id="start-screen" class="bg-white/80 backdrop-blur-sm p-8 rounded-2xl shadow-2xl flex flex-col items-center space-y-6">
+            <h1 class="text-4xl md:text-5xl font-bold text-slate-800">Hece Macerası</h1>
+            <p class="text-slate-600 text-lg">Hızlı ve doğru cevaplar ver, en yüksek puanı topla!</p>
+            <button id="start-btn" class="w-full bg-gradient-to-r from-green-400 to-blue-500 hover:from-green-500 hover:to-blue-600 text-white font-bold py-4 px-8 rounded-full text-2xl shadow-lg transform hover:scale-105 transition-transform duration-300">
+                Oyuna Başla!
+            </button>
+        </div>
+
+        <!-- Oyun Ekranı -->
+        <div id="game-screen" class="hidden">
+            <div class="flex justify-between items-center mb-4 text-white font-bold p-2 bg-black/20 rounded-xl">
+                <div id="lives-container" class="flex gap-x-1">
+                    <!-- Canlar (Kalpler) JavaScript ile oluşturulacak -->
+                </div>
+                <div id="timer-text" class="text-2xl font-bold">60</div>
+                <div id="score-text" class="text-lg">Puan: 0</div>
+            </div>
+
+            <div class="w-full bg-black/20 rounded-full h-4 mb-4">
+                <div id="progress-bar" class="bg-gradient-to-r from-yellow-300 to-orange-400 h-4 rounded-full progress-bar-fill" style="width: 0%"></div>
+            </div>
+            
+            <div id="question-card" class="chalkboard min-h-[150px] flex items-center justify-center mb-6">
+                <p id="question-text" class="text-2xl md:text-3xl"></p>
+            </div>
+
+            <div id="answer-buttons" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- Cevap butonları JavaScript ile oluşturulacak -->
+            </div>
+        </div>
+
+        <!-- Bitiş Ekranı -->
+        <div id="end-screen" class="hidden bg-white/80 backdrop-blur-sm p-8 rounded-2xl shadow-2xl flex flex-col items-center space-y-6">
+            <h2 id="end-title" class="text-4xl md:text-5xl font-bold text-slate-800">Oyun Bitti!</h2>
+            <div id="quiz-results" class="w-full text-center text-xl text-slate-700 font-semibold bg-white/60 rounded-lg px-4 py-3">
+                 <!-- Sonuçlar buraya gelecek -->
+            </div>
+            <p class="text-5xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 to-orange-500"><span id="final-score">0</span> Puan</p>
+            <p id="end-message" class="text-slate-600 text-xl"></p>
+            <button id="restart-btn" class="w-full bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white font-bold py-4 px-8 rounded-full text-2xl shadow-lg transform hover:scale-105 transition-transform duration-300">
+                Tekrar Oyna
+            </button>
+        </div>
+
+    </div>
+
+    <script>
+        const questions = [
+            { question: "'Kelebek' kelimesi kaç hecelidir?", answers: ["2", "3", "4"], correct: 1 },
+            { question: "'Okul' kelimesinin doğru hecelenmiş hali hangisidir?", answers: ["O-kul", "Ok-ul", "Oku-l"], correct: 0 },
+            { question: "Hangisi tek heceli bir kelimedir?", answers: ["Masa", "Top", "Sıra"], correct: 1 },
+            { question: "'Bilgisayar' kelimesi kaç heceden oluşur?", answers: ["3", "4", "5"], correct: 1 },
+            { question: "'Atatürk' kelimesinin hecelere ayrılmış hali hangisidir?", answers: ["A-ta-türk", "At-a-türk", "Ata-türk"], correct: 0 },
+            { question: "Hangisi üç heceli bir kelimedir?", answers: ["Kitaplık", "Defter", "Kalem"], correct: 0 },
+            { question: "'Öğretmen' kelimesinin ilk hecesi nedir?", answers: ["Öğ", "Öğret", "Öğr"], correct: 0 },
+            { question: "'Kamyon' kelimesi kaç hecelidir?", answers: ["2", "3", "1"], correct: 0 },
+            { question: "Hangisi yanlış hecelenmiştir?", answers: ["Te-le-viz-yon", "Pat-at-es", "San-dal-ye"], correct: 1 },
+            { question: "'Arkadaş' kelimesinin son hecesi hangisidir?", answers: ["daş", "adaş", "kadaş"], correct: 0 },
+            { question: "Hangisi 'iki' heceli bir kelime değildir?", answers: ["Elma", "Armut", "Tren"], correct: 2 },
+            { question: "'Cumhuriyet' kelimesi kaç hecelidir?", answers: ["3", "4", "5"], correct: 1 },
+            { question: "'Spor' kelimesi hecelerine nasıl ayrılır?", answers: ["S-por", "Sp-or", "Ayrılmaz"], correct: 2 },
+            { question: "Hangi kelimenin hece sayısı daha fazladır?", answers: ["Çiçek", "Çekirge", "Çocuk"], correct: 1 },
+            { question: "'Türkiye' kelimesinin doğru hecelenmiş hali hangisidir?", answers: ["Tür-ki-ye", "Tür-kiye", "Türki-ye"], correct: 0 },
+            { question: "'Ayakkabı' kelimesi kaç hecelidir?", answers: ["3", "4", "5"], correct: 1 }
+        ];
+
+        // DOM Elementleri
+        const startScreen = document.getElementById('start-screen');
+        const gameScreen = document.getElementById('game-screen');
+        const endScreen = document.getElementById('end-screen');
+        const startBtn = document.getElementById('start-btn');
+        const restartBtn = document.getElementById('restart-btn');
+        const questionText = document.getElementById('question-text');
+        const answerButtonsContainer = document.getElementById('answer-buttons');
+        const scoreText = document.getElementById('score-text');
+        const finalScore = document.getElementById('final-score');
+        const endTitle = document.getElementById('end-title');
+        const endMessage = document.getElementById('end-message');
+        const livesContainer = document.getElementById('lives-container');
+        const timerText = document.getElementById('timer-text');
+        const progressBar = document.getElementById('progress-bar');
+        const confettiCanvas = document.getElementById('confetti-canvas');
+        const myConfetti = confetti.create(confettiCanvas, { resize: true });
+        const quizResults = document.getElementById('quiz-results');
+
+        // Oyun Değişkenleri
+        let currentQuestionIndex, score, lives, timer, timerInterval, shuffledQuestions, correctAnswers, incorrectAnswers;
+        const totalLives = 4;
+        const timePerQuestion = 60;
+
+        // Ses Efektleri
+        let synth;
+        const playSound = (note, duration) => {
+            if (Tone.context.state !== 'running') {
+                Tone.start();
+            }
+            if (!synth) {
+                synth = new Tone.Synth().toDestination();
+            }
+            synth.triggerAttackRelease(note, duration);
+        };
+
+        // Olay Dinleyicileri
+        startBtn.addEventListener('click', startGame);
+        restartBtn.addEventListener('click', startGame);
+
+        function startGame() {
+            startScreen.classList.add('hidden');
+            endScreen.classList.add('hidden');
+            gameScreen.classList.remove('hidden');
+
+            currentQuestionIndex = 0;
+            score = 0;
+            lives = totalLives;
+            correctAnswers = 0;
+            incorrectAnswers = 0;
+            shuffledQuestions = [...questions].sort(() => Math.random() - 0.5);
+            
+            updateScoreDisplay();
+            updateLivesDisplay();
+            showQuestion();
+        }
+
+        function showQuestion() {
+            resetState();
+            updateProgressBar();
+
+            if (lives <= 0) {
+                endGame();
+                return;
+            }
+
+            const question = shuffledQuestions[currentQuestionIndex];
+            questionText.innerText = question.question;
+            
+            const buttonColors = [
+                'from-cyan-500 to-blue-500',
+                'from-amber-500 to-red-500',
+                'from-violet-500 to-purple-500',
+                'from-lime-400 to-green-500'
+            ];
+
+            question.answers.forEach((answer, index) => {
+                const button = document.createElement('button');
+                button.innerText = answer;
+                const colorClass = buttonColors[index % buttonColors.length];
+                button.className = `w-full text-white font-bold py-4 px-6 rounded-xl text-xl shadow-lg transform transition-all duration-200 hover:scale-105 hover:brightness-110 bg-gradient-to-br ${colorClass}`;
+                button.dataset.correct = (index === question.correct);
+                button.addEventListener('click', selectAnswer);
+                answerButtonsContainer.appendChild(button);
+            });
+            startTimer();
+        }
+        
+        function startTimer() {
+            timer = timePerQuestion;
+            timerText.innerText = timer;
+            timerText.classList.remove('text-red-500', 'font-bold');
+
+            timerInterval = setInterval(() => {
+                timer--;
+                timerText.innerText = timer;
+                if (timer <= 5) {
+                    timerText.classList.add('text-red-500', 'font-bold');
+                }
+                if (timer <= 0) {
+                    clearInterval(timerInterval);
+                    handleIncorrectAnswer();
+                }
+            }, 1000);
+        }
+
+        function resetState() {
+            clearInterval(timerInterval);
+            while (answerButtonsContainer.firstChild) {
+                answerButtonsContainer.removeChild(answerButtonsContainer.firstChild);
+            }
+        }
+
+        function selectAnswer(e) {
+            clearInterval(timerInterval);
+            const selectedBtn = e.target;
+            const isCorrect = selectedBtn.dataset.correct === 'true';
+
+            Array.from(answerButtonsContainer.children).forEach(button => {
+                button.disabled = true;
+                button.classList.remove('hover:scale-105', 'hover:brightness-110');
+                if (button.dataset.correct === 'true') {
+                    button.className = 'w-full text-white font-bold py-4 px-6 rounded-xl text-xl shadow-lg correct-answer bg-green-600';
+                } else {
+                     button.className = 'w-full text-white font-bold py-4 px-6 rounded-xl text-xl shadow-lg bg-slate-400 opacity-70';
+                }
+            });
+
+            if (isCorrect) {
+                playSound("C5", "8n");
+                score += 10 + timer; // Zamana göre bonus puan
+                correctAnswers++;
+                updateScoreDisplay();
+            } else {
+                playSound("C3", "8n");
+                selectedBtn.className = 'w-full text-white font-bold py-4 px-6 rounded-xl text-xl shadow-lg incorrect-answer bg-red-600';
+                lives--;
+                incorrectAnswers++;
+                updateLivesDisplay();
+            }
+            
+            moveToNext();
+        }
+
+        function handleIncorrectAnswer() {
+             playSound("C3", "8n");
+             lives--;
+             incorrectAnswers++;
+             updateLivesDisplay();
+             Array.from(answerButtonsContainer.children).forEach(button => {
+                button.disabled = true;
+                button.classList.remove('hover:scale-105', 'hover:brightness-110');
+                if (button.dataset.correct === 'true') {
+                     button.className = 'w-full text-white font-bold py-4 px-6 rounded-xl text-xl shadow-lg bg-green-600';
+                } else {
+                    button.className = 'w-full text-white font-bold py-4 px-6 rounded-xl text-xl shadow-lg bg-slate-400 opacity-70';
+                }
+            });
+            moveToNext();
+        }
+
+        function moveToNext() {
+             setTimeout(() => {
+                currentQuestionIndex++;
+                if (currentQuestionIndex < shuffledQuestions.length && lives > 0) {
+                    showQuestion();
+                } else {
+                    endGame();
+                }
+            }, 1800);
+        }
+        
+        function updateScoreDisplay() {
+            scoreText.innerText = `Puan: ${score}`;
+        }
+
+        function updateLivesDisplay() {
+            livesContainer.innerHTML = '';
+            for (let i = 0; i < totalLives; i++) {
+                const heart = document.createElement('span');
+                heart.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-8 h-8 ${i < lives ? 'text-red-500 heart-beat' : 'text-slate-500'} transition-colors duration-500"><path d="m11.645 20.91-.007-.003-.022-.012a15.247 15.247 0 0 1-1.383-.597 15.25 15.25 0 0 1-1.313-.923c-.528-.433-1.009-.96-1.465-1.554C7.038 16.125 4.986 13.423 4.5 10.5C4.218 8.673 4.423 6.97 5.105 5.424C5.787 3.879 6.942 2.724 8.5 2.11C10.058 1.496 11.692 1.25 13.2 1.638c.353.09.695.215.998.372c.498.261 1.055.631 1.593 1.125c1.221 1.133 1.838 2.38 1.956 3.44c.189 1.69-.356 3.6-1.757 5.456c-1.401 1.856-3.453 4.558-4.964 6.352a15.247 15.247 0 0 1-1.383.597Z" /></svg>`;
+                livesContainer.appendChild(heart);
+            }
+        }
+        
+        function updateProgressBar() {
+            const progress = ((currentQuestionIndex) / shuffledQuestions.length) * 100;
+            progressBar.style.width = `${progress}%`;
+        }
+
+        function triggerConfetti() {
+            myConfetti({
+                particleCount: 150,
+                spread: 180,
+                origin: { y: 0.6 }
+            });
+        }
+
+        function endGame() {
+            progressBar.style.width = `100%`;
+            gameScreen.classList.add('hidden');
+            endScreen.classList.remove('hidden');
+            finalScore.innerText = score;
+            quizResults.innerHTML = `<span class="text-green-700 font-bold">Doğru: ${correctAnswers}</span> | <span class="text-red-700 font-bold">Yanlış: ${incorrectAnswers}</span>`;
+            
+            if (lives > 0 && correctAnswers / questions.length > 0.8) {
+                endTitle.innerText = "Şampiyon! 🏆";
+                endMessage.innerText = "Tüm soruları rekor sürede tamamladın!";
+                triggerConfetti();
+                playSound("G5", "2n");
+            } else if (lives > 0) {
+                endTitle.innerText = "Harikasın! 🎉";
+                endMessage.innerText = "Tebrikler, oyunu başarıyla bitirdin!";
+                playSound("E5", "4n");
+            } else {
+                endTitle.innerText = "Oyun Bitti 👎";
+                endMessage.innerText = "Bir dahaki sefere daha iyi olabilirsin!";
+                playSound("A3", "2n");
+            }
+        }
+
+    </script>
+</body>
+</html>
+
